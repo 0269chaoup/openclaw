@@ -16,6 +16,7 @@ import { unlinkIfExists } from "../media/temp-files.js";
 import type { PollInput } from "../polls.js";
 import { loadWebMediaRaw } from "../web/media.js";
 import { resolveDiscordAccount } from "./accounts.js";
+import { resolveDiscordRestFetch } from "./monitor/rest-fetch.js";
 import {
   buildDiscordMessagePayload,
   buildDiscordSendError,
@@ -57,6 +58,14 @@ type DiscordSendOpts = {
 };
 
 type DiscordClientRequest = ReturnType<typeof createDiscordClient>["request"];
+
+const discordWebhookRuntime = {
+  log: () => undefined,
+  error: (...args: unknown[]) => {
+    console.error(...args);
+  },
+  exit: () => undefined,
+};
 
 type DiscordChannelMessageResult = {
   id?: string | null;
@@ -342,10 +351,17 @@ export async function sendWebhookMessageDiscord(
     throw new Error("Discord webhook id/token are required");
   }
 
+  const cfg = loadConfig();
+  const account = resolveDiscordAccount({
+    cfg,
+    accountId: opts.accountId,
+  });
+  const fetchImpl = resolveDiscordRestFetch(account.config.proxy, discordWebhookRuntime);
+
   const replyTo = typeof opts.replyTo === "string" ? opts.replyTo.trim() : "";
   const messageReference = replyTo ? { message_id: replyTo, fail_if_not_exists: false } : undefined;
 
-  const response = await fetch(
+  const response = await fetchImpl(
     resolveWebhookExecutionUrl({
       webhookId,
       webhookToken,
@@ -376,19 +392,11 @@ export async function sendWebhookMessageDiscord(
     id?: string;
     channel_id?: string;
   };
-  try {
-    const account = resolveDiscordAccount({
-      cfg: loadConfig(),
-      accountId: opts.accountId,
-    });
-    recordChannelActivity({
-      channel: "discord",
-      accountId: account.accountId,
-      direction: "outbound",
-    });
-  } catch {
-    // Best-effort telemetry only.
-  }
+  recordChannelActivity({
+    channel: "discord",
+    accountId: account.accountId,
+    direction: "outbound",
+  });
   return {
     messageId: payload.id ? String(payload.id) : "unknown",
     channelId: payload.channel_id

@@ -2,7 +2,10 @@ import { RequestClient } from "@buape/carbon";
 import { loadConfig } from "../config/config.js";
 import { createDiscordRetryRunner, type RetryRunner } from "../infra/retry-policy.js";
 import type { RetryConfig } from "../infra/retry.js";
+import type { RuntimeEnv } from "../runtime.js";
 import { resolveDiscordAccount } from "./accounts.js";
+import { resolveDiscordRestFetch } from "./monitor/rest-fetch.js";
+import { ProxyAwareDiscordRequestClient } from "./proxy-request-client.js";
 import { normalizeDiscordToken } from "./token.js";
 
 export type DiscordClientOpts = {
@@ -11,6 +14,14 @@ export type DiscordClientOpts = {
   rest?: RequestClient;
   retry?: RetryConfig;
   verbose?: boolean;
+};
+
+const discordRestRuntime: RuntimeEnv = {
+  log: () => undefined,
+  error: (...args: unknown[]) => {
+    console.error(...args);
+  },
+  exit: () => undefined,
 };
 
 function resolveToken(params: { explicit?: string; accountId: string; fallbackToken?: string }) {
@@ -27,8 +38,19 @@ function resolveToken(params: { explicit?: string; accountId: string; fallbackTo
   return fallback;
 }
 
-function resolveRest(token: string, rest?: RequestClient) {
-  return rest ?? new RequestClient(token);
+function resolveRest(token: string, proxyUrl: string | undefined, rest?: RequestClient) {
+  if (rest) {
+    return rest;
+  }
+  const proxy = proxyUrl?.trim();
+  if (!proxy) {
+    return new RequestClient(token);
+  }
+  const fetchImpl = resolveDiscordRestFetch(proxy, discordRestRuntime);
+  if (fetchImpl === fetch) {
+    return new RequestClient(token);
+  }
+  return new ProxyAwareDiscordRequestClient(token, fetchImpl);
 }
 
 export function createDiscordRestClient(opts: DiscordClientOpts, cfg = loadConfig()) {
@@ -38,7 +60,7 @@ export function createDiscordRestClient(opts: DiscordClientOpts, cfg = loadConfi
     accountId: account.accountId,
     fallbackToken: account.token,
   });
-  const rest = resolveRest(token, opts.rest);
+  const rest = resolveRest(token, account.config.proxy, opts.rest);
   return { token, rest, account };
 }
 
