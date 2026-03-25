@@ -202,6 +202,14 @@ const CORE_TOOL_DEFINITIONS: CoreToolDefinition[] = [
     includeInOpenClawGroup: true,
   },
   {
+    id: "fixed_workers",
+    label: "fixed_workers",
+    description: "Fixed worker orchestration and completion reconciliation",
+    sectionId: "automation",
+    profiles: ["coding"],
+    includeInOpenClawGroup: true,
+  },
+  {
     id: "nodes",
     label: "nodes",
     description: "Nodes + devices",

@@ -131,6 +131,13 @@ export async function runDiscordGatewayLifecycle(params: {
     const code = Number.parseInt(match[1], 10);
     return Number.isFinite(code) ? code : undefined;
   };
+  const isIntentionalShutdown = () => lifecycleStopping || params.abortSignal?.aborted === true;
+  const isExpectedShutdownGatewayError = (err: unknown) => {
+    if (!isIntentionalShutdown()) {
+      return false;
+    }
+    return String(err).includes("Max reconnect attempts");
+  };
   const clearResumeState = () => {
     const mutableGateway = gateway as
       | (GatewayPlugin & {
@@ -262,6 +269,9 @@ export async function runDiscordGatewayLifecycle(params: {
 
   let sawDisallowedIntents = false;
   const logGatewayError = (err: unknown) => {
+    if (isExpectedShutdownGatewayError(err)) {
+      return;
+    }
     if (params.isDisallowedIntentsError(err)) {
       sawDisallowedIntents = true;
       params.runtime.error?.(
@@ -274,6 +284,9 @@ export async function runDiscordGatewayLifecycle(params: {
     params.runtime.error?.(danger(`discord gateway error: ${String(err)}`));
   };
   const shouldStopOnGatewayError = (err: unknown) => {
+    if (isIntentionalShutdown()) {
+      return false;
+    }
     const message = String(err);
     return (
       message.includes("Max reconnect attempts") ||

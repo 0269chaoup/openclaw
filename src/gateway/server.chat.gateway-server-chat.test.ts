@@ -437,6 +437,39 @@ describe("gateway server chat", () => {
     });
   });
 
+  test("normalizes bare fixed_workers commands before reply resolution", async () => {
+    await withMainSessionStore(async () => {
+      const replyPayload = { text: JSON.stringify({ ok: true, routed: true }) };
+      const replySpy = vi.mocked(getReplyFromConfig);
+      replySpy.mockClear();
+      replySpy.mockResolvedValueOnce(replyPayload as never);
+
+      const eventPromise = onceMessage(
+        ws,
+        (o) =>
+          o.type === "event" &&
+          o.event === "chat" &&
+          o.payload?.state === "final" &&
+          o.payload?.runId === "idem-fixed-workers-1",
+        8000,
+      );
+      const res = await rpcReq(ws, "chat.send", {
+        sessionKey: "main",
+        message: "fixed_workers list",
+        idempotencyKey: "idem-fixed-workers-1",
+      });
+      expect(res.ok).toBe(true);
+
+      const event = await eventPromise;
+      const ctx = replySpy.mock.calls.at(-1)?.[0] as
+        | { BodyForCommands?: string; Body?: string }
+        | undefined;
+      expect(ctx?.Body).toBe("fixed_workers list");
+      expect(ctx?.BodyForCommands).toBe("/fixed-workers list");
+      expect(extractFirstTextBlock(event.payload?.message)).toBe(replyPayload.text);
+    });
+  });
+
   test("chat.history hides assistant NO_REPLY-only entries and keeps mixed-content assistant entries", async () => {
     const historyMessages = await loadChatHistoryWithMessages(buildNoReplyHistoryFixture(true));
     const roleAndText = historyMessages

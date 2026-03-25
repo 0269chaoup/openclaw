@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { Type } from "@sinclair/typebox";
 import { isRestartEnabled } from "../../config/commands.js";
 import type { OpenClawConfig } from "../../config/config.js";
@@ -17,6 +18,8 @@ import { callGatewayTool, readGatewayCallOptions } from "./gateway.js";
 const log = createSubsystemLogger("gateway-tool");
 
 const DEFAULT_UPDATE_TIMEOUT_MS = 20 * 60_000;
+const DEFAULT_AGENT_BOOTSTRAP_TIMEOUT_MS = 15_000;
+const WORKER_BOOTSTRAP_MESSAGE = "WORKER_BOOTSTRAP";
 
 function resolveBaseHashFromSnapshot(snapshot: unknown): string | undefined {
   if (!snapshot || typeof snapshot !== "object") {
@@ -38,6 +41,7 @@ const GATEWAY_ACTIONS = [
   "config.apply",
   "config.patch",
   "update.run",
+  "agent.bootstrap",
 ] as const;
 
 // NOTE: Using a flattened object schema instead of Type.Union([Type.Object(...), ...])
@@ -55,10 +59,12 @@ const GatewayToolSchema = Type.Object({
   // config.apply, config.patch
   raw: Type.Optional(Type.String()),
   baseHash: Type.Optional(Type.String()),
-  // config.apply, config.patch, update.run
+  // config.apply, config.patch, update.run, agent.bootstrap
   sessionKey: Type.Optional(Type.String()),
   note: Type.Optional(Type.String()),
   restartDelayMs: Type.Optional(Type.Number()),
+  // agent.bootstrap
+  agentId: Type.Optional(Type.String()),
 });
 // NOTE: We intentionally avoid top-level `allOf`/`anyOf`/`oneOf` conditionals here:
 // - OpenAI rejects tool schemas that include these keywords at the *top-level*.
@@ -168,6 +174,24 @@ export function createGatewayTool(opts?: {
         return { raw, baseHash, ...resolveGatewayWriteMeta() };
       };
 
+      const resolveBootstrapSessionKey = (): string => {
+        const explicitSessionKey =
+          typeof params.sessionKey === "string" && params.sessionKey.trim()
+            ? params.sessionKey.trim()
+            : undefined;
+        if (explicitSessionKey) {
+          return explicitSessionKey;
+        }
+        const explicitAgentId =
+          typeof params.agentId === "string" && params.agentId.trim()
+            ? params.agentId.trim()
+            : undefined;
+        if (explicitAgentId) {
+          return `agent:${explicitAgentId}:main`;
+        }
+        throw new Error("agent.bootstrap requires sessionKey or agentId.");
+      };
+
       if (action === "config.get") {
         const result = await callGatewayTool("config.get", gatewayOpts, {});
         return jsonResult({ ok: true, result });
@@ -214,6 +238,44 @@ export function createGatewayTool(opts?: {
           timeoutMs: updateTimeoutMs,
         });
         return jsonResult({ ok: true, result });
+      }
+      if (action === "agent.bootstrap") {
+        const sessionKey = resolveBootstrapSessionKey();
+        const bootstrapTimeoutMs = gatewayOpts.timeoutMs ?? DEFAULT_AGENT_BOOTSTRAP_TIMEOUT_MS;
+        const bootstrapGatewayOpts = {
+          ...gatewayOpts,
+          timeoutMs: bootstrapTimeoutMs,
+        };
+        const started = await callGatewayTool<{ runId?: string }>("agent", bootstrapGatewayOpts, {
+          message: WORKER_BOOTSTRAP_MESSAGE,
+          sessionKey,
+          deliver: false,
+          timeout: 0,
+          idempotencyKey: randomUUID(),
+        });
+        const runId =
+          started && typeof started.runId === "string" && started.runId.trim()
+            ? started.runId.trim()
+            : undefined;
+        if (runId) {
+          await callGatewayTool(
+            "agent.wait",
+            {
+              ...bootstrapGatewayOpts,
+              timeoutMs: bootstrapTimeoutMs + 2_000,
+            },
+            {
+              runId,
+              timeoutMs: bootstrapTimeoutMs,
+            },
+          );
+        }
+        return jsonResult({
+          ok: true,
+          sessionKey,
+          runId,
+          bootstrapped: true,
+        });
       }
 
       throw new Error(`Unknown action: ${action}`);

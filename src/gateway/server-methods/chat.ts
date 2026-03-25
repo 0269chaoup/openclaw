@@ -92,6 +92,52 @@ export function sanitizeChatSendMessageInput(
   return { ok: true, message: stripDisallowedChatControlChars(normalized) };
 }
 
+function normalizeBareFixedWorkersCommandBody(message: string): string | null {
+  const trimmed = message.trim();
+  if (!trimmed || trimmed.startsWith("/")) {
+    return null;
+  }
+
+  const parsed = trimmed.match(/^(fixed[_-]workers)(?:\s+(\S+)(?:\s+([\s\S]+))?)?$/i);
+  if (!parsed) {
+    return null;
+  }
+
+  const action = parsed[2]?.toLowerCase();
+  const rest = (parsed[3] ?? "").trim();
+  if (!action) {
+    return "/fixed-workers";
+  }
+
+  if (action === "list") {
+    return rest ? null : "/fixed-workers list";
+  }
+
+  if (action === "status" || action === "ensure") {
+    return rest && !/\s/.test(rest) ? `/fixed-workers ${action} ${rest}` : null;
+  }
+
+  if (action === "dispatch") {
+    const dispatchArgs = rest.match(/^(\S+)\s+([\s\S]+)$/);
+    if (!dispatchArgs) {
+      return null;
+    }
+    const agentId = dispatchArgs[1] ?? "";
+    const dispatchMessage = dispatchArgs[2]?.trim() ?? "";
+    if (!agentId || !dispatchMessage) {
+      return null;
+    }
+    return `/fixed-workers dispatch ${agentId} ${dispatchMessage}`;
+  }
+
+  if (action === "reconcile" || action === "await-completion" || action === "await_completion") {
+    const normalizedAction = action === "await_completion" ? "await-completion" : action;
+    return rest ? `/fixed-workers ${normalizedAction} ${rest}` : null;
+  }
+
+  return null;
+}
+
 function truncateChatHistoryText(text: string): { text: string; truncated: boolean } {
   if (text.length <= CHAT_HISTORY_TEXT_MAX_CHARS) {
     return { text, truncated: false };
@@ -835,10 +881,19 @@ export const chatHandlers: GatewayRequestHandlers = {
       respond(true, ackPayload, undefined, { runId: clientRunId });
 
       const trimmedMessage = parsedMessage.trim();
+      const normalizedBareCommandBody =
+        parsedImages.length === 0 ? normalizeBareFixedWorkersCommandBody(parsedMessage) : null;
       const injectThinking = Boolean(
-        p.thinking && trimmedMessage && !trimmedMessage.startsWith("/"),
+        p.thinking &&
+        trimmedMessage &&
+        !trimmedMessage.startsWith("/") &&
+        !normalizedBareCommandBody,
       );
-      const commandBody = injectThinking ? `/think ${p.thinking} ${parsedMessage}` : parsedMessage;
+      const commandBody = normalizedBareCommandBody
+        ? normalizedBareCommandBody
+        : injectThinking
+          ? `/think ${p.thinking} ${parsedMessage}`
+          : parsedMessage;
       const clientInfo = client?.connect?.client;
       const routeChannelCandidate = normalizeMessageChannel(
         entry?.deliveryContext?.channel ?? entry?.lastChannel,

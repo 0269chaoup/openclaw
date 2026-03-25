@@ -446,4 +446,57 @@ describe("runDiscordGatewayLifecycle", () => {
     const connectedTrue = statusUpdates.find((s) => s.connected === true);
     expect(connectedTrue).toBeUndefined();
   });
+
+  it("does not treat max reconnect attempts as fatal during abort-driven shutdown", async () => {
+    const { runDiscordGatewayLifecycle } = await import("./provider.lifecycle.js");
+    const { emitter, gateway } = createGatewayHarness();
+    getDiscordGatewayEmitterMock.mockReturnValueOnce(emitter);
+    waitForDiscordGatewayStopMock.mockImplementationOnce(
+      (waitParams: WaitForDiscordGatewayStopParams) =>
+        new Promise<void>((resolve, reject) => {
+          waitParams.abortSignal?.addEventListener(
+            "abort",
+            () => {
+              const err = new Error("Max reconnect attempts (0) reached after code 1006");
+              waitParams.onGatewayError?.(err);
+              if (waitParams.shouldStopOnError?.(err)) {
+                reject(err);
+                return;
+              }
+              resolve();
+            },
+            { once: true },
+          );
+        }),
+    );
+
+    const abortController = new AbortController();
+    const {
+      lifecycleParams,
+      start,
+      stop,
+      threadStop,
+      runtimeError,
+      releaseEarlyGatewayErrorGuard,
+    } = createLifecycleHarness({ gateway });
+    lifecycleParams.abortSignal = abortController.signal;
+
+    const lifecyclePromise = runDiscordGatewayLifecycle(lifecycleParams);
+    await Promise.resolve();
+    abortController.abort();
+
+    await expect(lifecyclePromise).resolves.toBeUndefined();
+    expect(runtimeError).not.toHaveBeenCalledWith(
+      expect.stringContaining("Max reconnect attempts"),
+    );
+    expect(gateway.options).toMatchObject({ reconnect: { maxAttempts: 0 } });
+    expect(gateway.disconnect).toHaveBeenCalledTimes(1);
+    expectLifecycleCleanup({
+      start,
+      stop,
+      threadStop,
+      waitCalls: 1,
+      releaseEarlyGatewayErrorGuard,
+    });
+  });
 });
