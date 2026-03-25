@@ -81,6 +81,7 @@ Text + native (when enabled):
 - `/session idle <duration|off>` (manage inactivity auto-unfocus for focused thread bindings)
 - `/session max-age <duration|off>` (manage hard max-age auto-unfocus for focused thread bindings)
 - `/subagents list|kill|log|info|send|steer|spawn` (inspect, control, or spawn sub-agent runs for the current session)
+- `/fixed-workers list|status|ensure|dispatch|reconcile|await-completion` (alias: `/fixed_workers`; `dispatch` accepts optional `idempotencyKey=<key>` before the message; WebChat also normalizes bare `fixed_workers ...` to this command)
 - `/acp spawn|cancel|steer|close|status|set-mode|set|cwd|permissions|timeout|model|reset-options|doctor|install|sessions` (inspect and control ACP runtime sessions)
 - `/agents` (list thread-bound agents for this session)
 - `/focus <target>` (Discord: bind this thread, or a new thread, to a session/subagent target)

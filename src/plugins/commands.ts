@@ -51,6 +51,8 @@ const RESERVED_COMMANDS = new Set([
   // Agent control
   "skill",
   "subagents",
+  "fixed-workers",
+  "fixed_workers",
   "kill",
   "steer",
   "tell",

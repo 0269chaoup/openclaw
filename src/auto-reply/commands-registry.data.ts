@@ -312,6 +312,32 @@ function buildChatCommands(): ChatCommandDefinition[] {
       argsMenu: "auto",
     }),
     defineChatCommand({
+      key: "fixed-workers",
+      description: "List, inspect, ensure, dispatch, or reconcile fixed workers.",
+      textAliases: ["/fixed-workers", "/fixed_workers"],
+      category: "tools",
+      args: [
+        {
+          name: "action",
+          description: "list | status | ensure | dispatch | reconcile | await-completion",
+          type: "string",
+          choices: ["list", "status", "ensure", "dispatch", "reconcile", "await-completion"],
+        },
+        {
+          name: "target",
+          description: "Worker agent id",
+          type: "string",
+        },
+        {
+          name: "value",
+          description: "Dispatch message or completion key=value options",
+          type: "string",
+          captureRemaining: true,
+        },
+      ],
+      argsMenu: "auto",
+    }),
+    defineChatCommand({
       key: "acp",
       nativeName: "acp",
       description: "Manage ACP sessions and runtime options.",
