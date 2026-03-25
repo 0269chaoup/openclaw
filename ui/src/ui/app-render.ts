@@ -66,6 +66,7 @@ import {
 import { buildExternalLinkRel, EXTERNAL_LINK_TARGET } from "./external-link.ts";
 import { icons } from "./icons.ts";
 import { normalizeBasePath, TAB_GROUPS, subtitleForTab, titleForTab } from "./navigation.ts";
+import { renderAgentMonitor } from "./views/agent-monitor.ts";
 import { resolveConfiguredCronModelSuggestions, sortLocaleStrings } from "./views/agents-utils.ts";
 import { renderAgents } from "./views/agents.ts";
 import { renderChannels } from "./views/channels.ts";
@@ -434,6 +435,32 @@ export function renderApp(state: AppViewState) {
                 onRefresh: () => loadSessions(state),
                 onPatch: (key, patch) => patchSession(state, key, patch),
                 onDelete: (key) => deleteSessionAndRefresh(state, key),
+              })
+            : nothing
+        }
+
+
+        ${
+          state.tab === "agentMonitor"
+            ? renderAgentMonitor({
+                loading: state.agentsLoading || state.sessionsLoading || state.logsLoading,
+                agentsList: state.agentsList,
+                sessionsResult: state.sessionsResult,
+                logsEntries: state.logsEntries,
+                logsLastFetchAt: state.logsLastFetchAt,
+                agentsError: state.agentsError,
+                sessionsError: state.sessionsError,
+                logsError: state.logsError,
+                onRefresh: async () => {
+                  await loadAgents(state);
+                  await loadSessions(state, {
+                    activeMinutes: 240,
+                    limit: 200,
+                    includeGlobal: true,
+                    includeUnknown: false,
+                  });
+                  await loadLogs(state, { reset: true });
+                },
               })
             : nothing
         }

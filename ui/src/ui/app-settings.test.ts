@@ -5,6 +5,7 @@ import type { Tab } from "./navigation.ts";
 type SettingsHost = Parameters<typeof setTabFromRoute>[0] & {
   logsPollInterval: number | null;
   debugPollInterval: number | null;
+  agentMonitorPollInterval: number | null;
 };
 
 const createHost = (tab: Tab): SettingsHost => ({
@@ -35,6 +36,7 @@ const createHost = (tab: Tab): SettingsHost => ({
   themeMediaHandler: null,
   logsPollInterval: null,
   debugPollInterval: null,
+  agentMonitorPollInterval: null,
 });
 
 describe("setTabFromRoute", () => {
@@ -66,5 +68,17 @@ describe("setTabFromRoute", () => {
 
     setTabFromRoute(host, "chat");
     expect(host.debugPollInterval).toBeNull();
+  });
+
+  it("starts and stops agent monitor polling based on the tab", () => {
+    const host = createHost("chat");
+
+    setTabFromRoute(host, "agentMonitor");
+    expect(host.agentMonitorPollInterval).not.toBeNull();
+    expect(host.logsPollInterval).toBeNull();
+    expect(host.debugPollInterval).toBeNull();
+
+    setTabFromRoute(host, "chat");
+    expect(host.agentMonitorPollInterval).toBeNull();
   });
 });

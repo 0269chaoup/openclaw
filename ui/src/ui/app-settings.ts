@@ -1,6 +1,8 @@
 import { refreshChat } from "./app-chat.ts";
 import {
+  startAgentMonitorPolling,
   startLogsPolling,
+  stopAgentMonitorPolling,
   stopLogsPolling,
   startDebugPolling,
   stopDebugPolling,
@@ -56,6 +58,7 @@ type SettingsHost = {
   agentsList?: AgentsListResult | null;
   agentsSelectedId?: string | null;
   agentsPanel?: "overview" | "files" | "tools" | "skills" | "channels" | "cron";
+  agentMonitorPollInterval?: number | null;
   themeMedia: MediaQueryList | null;
   themeMediaHandler: ((event: MediaQueryListEvent) => void) | null;
   pendingGatewayUrl?: string | null;
@@ -208,6 +211,18 @@ export async function refreshActiveTab(host: SettingsHost) {
       }
     }
   }
+  if (host.tab === "agentMonitor") {
+    await Promise.all([
+      loadAgents(host as unknown as OpenClawApp),
+      loadSessions(host as unknown as OpenClawApp, {
+        activeMinutes: 240,
+        limit: 200,
+        includeGlobal: true,
+        includeUnknown: false,
+      }),
+      loadLogs(host as unknown as OpenClawApp, { reset: true }),
+    ]);
+  }
   if (host.tab === "nodes") {
     await loadNodes(host as unknown as OpenClawApp);
     await loadDevices(host as unknown as OpenClawApp);
@@ -355,6 +370,11 @@ function applyTabSelection(
     startDebugPolling(host as unknown as Parameters<typeof startDebugPolling>[0]);
   } else {
     stopDebugPolling(host as unknown as Parameters<typeof stopDebugPolling>[0]);
+  }
+  if (next === "agentMonitor") {
+    startAgentMonitorPolling(host as unknown as Parameters<typeof startAgentMonitorPolling>[0]);
+  } else {
+    stopAgentMonitorPolling(host as unknown as Parameters<typeof stopAgentMonitorPolling>[0]);
   }
 
   if (options.refreshPolicy === "always" || host.connected) {

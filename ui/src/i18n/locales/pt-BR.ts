@@ -24,6 +24,7 @@ export const pt_BR: TranslationMap = {
   },
   tabs: {
     agents: "Agentes",
+    agentMonitor: "Monitor de Agentes",
     overview: "Visão Geral",
     channels: "Canais",
     instances: "Instâncias",
@@ -39,6 +40,7 @@ export const pt_BR: TranslationMap = {
   },
   subtitles: {
     agents: "Gerenciar espaços de trabalho, ferramentas e identidades de agentes.",
+    agentMonitor: "Visão ao vivo da carga de trabalho entre agentes, sessões e erros recentes.",
     overview: "Status do gateway, pontos de entrada e leitura rápida de saúde.",
     channels: "Gerenciar canais e configurações.",
     instances: "Beacons de presença de clientes e nós conectados.",
